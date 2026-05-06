@@ -7,7 +7,7 @@ import asyncio
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict, EmailStr
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Literal
 import uuid
 from datetime import datetime, timezone
 
@@ -17,21 +17,22 @@ import resend
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
+# MongoDB
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
-# Resend setup (key optional — placeholder mode supported)
+# Resend configuration
 RESEND_API_KEY = os.environ.get('RESEND_API_KEY', '').strip()
-SENDER_EMAIL = os.environ.get('SENDER_EMAIL', 'onboarding@resend.dev')
+RESEND_FROM_EMAIL = os.environ.get('RESEND_FROM_EMAIL') or os.environ.get('SENDER_EMAIL', 'onboarding@resend.dev')
+RESEND_FROM_NAME = os.environ.get('RESEND_FROM_NAME', '').strip()
+RESEND_REPLY_TO = os.environ.get('RESEND_REPLY_TO', '').strip()
 if RESEND_API_KEY:
     resend.api_key = RESEND_API_KEY
 
 app = FastAPI(title="SaaS Cost Audit API")
 api_router = APIRouter(prefix="/api")
 
-# Logging
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
@@ -40,168 +41,191 @@ logger = logging.getLogger(__name__)
 
 
 # =========================
+# Constants / Waste Model
+# =========================
+SEAT_WASTE_RATE = 0.25
+INTEGRATION_WASTE_RATE = 0.10
+OVERAGE_WASTE_RATE = 0.08
+RECOVERY_RATE = 0.70  # portion of waste that is actually recoverable
+
+COMPANY_SIZES = ["10-50", "50-100", "100-250", "250-500", "500+"]
+CompanySize = Literal["10-50", "50-100", "100-250", "250-500", "500+"]
+
+BENCHMARK_SEED = [
+    {"company_size": "10-50",   "avg_annual_spend_usd": 25000.0,  "avg_cost_per_employee": 1000.0, "industry_waste_pct": 32.0},
+    {"company_size": "50-100",  "avg_annual_spend_usd": 75000.0,  "avg_cost_per_employee": 1000.0, "industry_waste_pct": 32.0},
+    {"company_size": "100-250", "avg_annual_spend_usd": 200000.0, "avg_cost_per_employee": 1000.0, "industry_waste_pct": 32.0},
+    {"company_size": "250-500", "avg_annual_spend_usd": 400000.0, "avg_cost_per_employee": 1000.0, "industry_waste_pct": 32.0},
+    {"company_size": "500+",    "avg_annual_spend_usd": 750000.0, "avg_cost_per_employee": 1000.0, "industry_waste_pct": 32.0},
+]
+
+
+# =========================
 # Models
 # =========================
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+class SubmissionInput(BaseModel):
+    """Matches the 7 user-provided fields from the calculator form."""
+    company_name: str = Field(..., min_length=1, max_length=200)
+    num_saas_tools: int = Field(..., ge=1, le=1000)
+    annual_saas_spend: float = Field(..., ge=0, description="USD")
+    num_employees: int = Field(..., ge=1)
+    feature_usage_pct: float = Field(40.0, ge=0, le=100, description="0–100; default 40")
+    email: EmailStr
+    company_size: CompanySize
 
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
-
-
-class AuditInput(BaseModel):
-    """Inputs from the hero calculator."""
-    tools_range: str = Field(..., description="One of '5-15', '16-30', '30-50', '50+'")
-    annual_spend_usd: float = Field(..., ge=0, description="Approximate annual SaaS spend in USD")
-    employees: int = Field(..., ge=1)
-    feature_usage_pct: int = Field(..., ge=0, le=100, description="Self-reported feature usage %")
-
-
-class AuditBreakdownItem(BaseModel):
-    category: str
-    amount: float
-    description: str
-
-
-class AuditResult(BaseModel):
+class SubmissionResult(BaseModel):
+    """Full computed submission matching the Airtable-style schema in the spec."""
     id: str
-    inputs: AuditInput
-    estimated_tools: int
-    annual_spend_usd: float
-    wasted_spend_usd: float
-    waste_pct: float
-    benchmark_spend_per_employee: float
-    your_spend_per_employee: float
-    breakdown: List[AuditBreakdownItem]
-    quick_wins: List[str]
-    consolidation_targets: int
-    headline_savings_year: float
+    # inputs
+    company_name: str
+    num_saas_tools: int
+    annual_saas_spend: float
+    num_employees: int
+    feature_usage_pct: float
+    email: EmailStr
+    company_size: CompanySize
+    # computed (Fields 8–18)
+    estimated_seat_waste: float
+    estimated_integration_waste: float
+    estimated_overage_and_hidden_fees: float
+    feature_waste: float
+    total_estimated_waste: float
+    pct_budget_wasted: float
+    recommended_spend: float
+    estimated_annual_savings: float
+    their_cost_per_employee: float
+    industry_benchmark_per_employee: float
+    vs_benchmark: float
+    # meta
+    email_status: Dict[str, Any] = Field(default_factory=dict)
     created_at: str
 
 
-class LeadCapture(BaseModel):
-    audit_id: str
-    email: EmailStr
-    company: Optional[str] = None
-    role: Optional[str] = None
+class Benchmark(BaseModel):
+    company_size: CompanySize
+    avg_annual_spend_usd: float
+    avg_cost_per_employee: float
+    industry_waste_pct: float
 
 
 # =========================
-# Audit calculation
+# Startup: seed benchmarks
 # =========================
-def _estimate_tools(tools_range: str) -> int:
-    mapping = {
-        "5-15": 10,
-        "16-30": 23,
-        "30-50": 40,
-        "50+": 65,
-    }
-    return mapping.get(tools_range, 20)
+@app.on_event("startup")
+async def seed_benchmarks():
+    existing = await db.benchmarks.count_documents({})
+    if existing == 0:
+        await db.benchmarks.insert_many([b.copy() for b in BENCHMARK_SEED])
+        logger.info("Seeded %d benchmark rows", len(BENCHMARK_SEED))
 
 
-def calculate_audit(inputs: AuditInput) -> Dict[str, Any]:
-    tools = _estimate_tools(inputs.tools_range)
-    spend = float(inputs.annual_spend_usd)
-    employees = max(1, int(inputs.employees))
-    usage = max(0, min(100, int(inputs.feature_usage_pct)))
+# =========================
+# Computation
+# =========================
+async def _lookup_benchmark(company_size: str) -> Dict[str, Any]:
+    doc = await db.benchmarks.find_one({"company_size": company_size}, {"_id": 0})
+    if not doc:
+        # fallback if benchmarks weren't seeded
+        for b in BENCHMARK_SEED:
+            if b["company_size"] == company_size:
+                return b
+        return {"company_size": company_size, "avg_annual_spend_usd": 0.0,
+                "avg_cost_per_employee": 0.0, "industry_waste_pct": 32.0}
+    return doc
 
-    # Waste model — explainable, deterministic
-    unused_seats_pct = 0.18  # avg ghost-seat waste
-    overlap_pct = min(0.06 + (tools / 200), 0.22)  # more tools => more overlap
-    unused_features_pct = max(0.0, (100 - usage) / 100) * 0.20  # capped contribution
-    abandoned_tools_pct = 0.05
 
-    total_waste_pct = unused_seats_pct + overlap_pct + unused_features_pct + abandoned_tools_pct
-    total_waste_pct = min(total_waste_pct, 0.55)  # cap at 55%
+def _round2(v: float) -> float:
+    return round(float(v), 2)
 
-    wasted = round(spend * total_waste_pct, 2)
 
-    breakdown = [
-        AuditBreakdownItem(
-            category="Unused Seats",
-            amount=round(spend * unused_seats_pct, 2),
-            description="Licenses still active for departed or inactive employees.",
-        ),
-        AuditBreakdownItem(
-            category="Tool Overlap",
-            amount=round(spend * overlap_pct, 2),
-            description="Redundant platforms with overlapping functionality.",
-        ),
-        AuditBreakdownItem(
-            category="Unused Features",
-            amount=round(spend * unused_features_pct, 2),
-            description="Premium tiers paid for, features rarely used.",
-        ),
-        AuditBreakdownItem(
-            category="Abandoned Tools",
-            amount=round(spend * abandoned_tools_pct, 2),
-            description="Subscriptions still billing for deprecated tools.",
-        ),
-    ]
+async def compute_submission(inp: SubmissionInput) -> Dict[str, Any]:
+    spend = float(inp.annual_saas_spend)
+    employees = max(1, int(inp.num_employees))
+    usage_frac = max(0.0, min(1.0, float(inp.feature_usage_pct) / 100.0))
 
-    your_spend_per_emp = round(spend / employees, 2)
-    benchmark_spend_per_emp = 7800.0  # mid-market benchmark in USD/employee/year
+    seat_waste = spend * SEAT_WASTE_RATE
+    integration_waste = spend * INTEGRATION_WASTE_RATE
+    overage_waste = spend * OVERAGE_WASTE_RATE
+    feature_waste = spend * (1.0 - usage_frac)
 
-    consolidation_targets = max(2, round(tools * 0.15))
-    headline_savings_year = round(wasted * 0.7, 2)  # realistic capture
-
-    quick_wins = [
-        "Audit and revoke licenses for users inactive 30+ days.",
-        "Identify the top 3 overlapping tools and pick one to deprecate.",
-        "Negotiate annual contracts coming up for renewal in next 60 days.",
-    ]
+    total_waste = seat_waste + integration_waste + overage_waste + feature_waste
+    pct_wasted = (total_waste / spend * 100.0) if spend > 0 else 0.0
+    recommended_spend = spend - (total_waste * RECOVERY_RATE)
+    annual_savings = total_waste * RECOVERY_RATE
+    their_cpe = spend / employees
+    benchmark = await _lookup_benchmark(inp.company_size)
+    bench_cpe = float(benchmark.get("avg_cost_per_employee", 0.0))
+    vs_benchmark = their_cpe - bench_cpe
 
     return {
-        "estimated_tools": tools,
-        "annual_spend_usd": spend,
-        "wasted_spend_usd": wasted,
-        "waste_pct": round(total_waste_pct * 100, 1),
-        "benchmark_spend_per_employee": benchmark_spend_per_emp,
-        "your_spend_per_employee": your_spend_per_emp,
-        "breakdown": [b.model_dump() for b in breakdown],
-        "quick_wins": quick_wins,
-        "consolidation_targets": consolidation_targets,
-        "headline_savings_year": headline_savings_year,
+        "estimated_seat_waste": _round2(seat_waste),
+        "estimated_integration_waste": _round2(integration_waste),
+        "estimated_overage_and_hidden_fees": _round2(overage_waste),
+        "feature_waste": _round2(feature_waste),
+        "total_estimated_waste": _round2(total_waste),
+        "pct_budget_wasted": _round2(pct_wasted),
+        "recommended_spend": _round2(recommended_spend),
+        "estimated_annual_savings": _round2(annual_savings),
+        "their_cost_per_employee": _round2(their_cpe),
+        "industry_benchmark_per_employee": _round2(bench_cpe),
+        "vs_benchmark": _round2(vs_benchmark),
     }
 
 
 # =========================
-# Email helpers
+# Email
 # =========================
-def _build_audit_email_html(result: Dict[str, Any], company: Optional[str]) -> str:
-    rows = "".join(
-        f"""
-        <tr>
-            <td style="padding:10px 0;color:#0A1128;font-family:Arial,sans-serif;font-size:14px;">{b['category']}</td>
-            <td style="padding:10px 0;color:#0A1128;font-family:Arial,sans-serif;font-size:14px;text-align:right;font-weight:600;">${b['amount']:,.0f}</td>
-        </tr>
-        """
-        for b in result["breakdown"]
+def _fmt_money(n: float) -> str:
+    return f"${n:,.0f}"
+
+
+def _build_email_html(sub: Dict[str, Any]) -> str:
+    vs = sub["vs_benchmark"]
+    vs_line = (
+        f"You spend <b>{_fmt_money(abs(vs))}</b> <b>more</b> per employee than similar companies."
+        if vs > 0 else
+        f"You spend <b>{_fmt_money(abs(vs))}</b> <b>less</b> per employee than similar companies."
     )
-    company_line = f"for {company}" if company else ""
     return f"""
     <table width="100%" cellpadding="0" cellspacing="0" style="background:#0A1128;padding:32px;font-family:Arial,sans-serif;">
       <tr><td>
         <table width="600" align="center" cellpadding="0" cellspacing="0" style="background:#FFFFFF;border-radius:16px;padding:32px;">
           <tr><td>
             <p style="color:#00A0B2;font-size:12px;letter-spacing:2px;margin:0 0 8px;">YOUR SAAS COST AUDIT</p>
-            <h1 style="color:#0A1128;font-size:28px;margin:0 0 16px;">Estimated wasted spend {company_line}: ${result['wasted_spend_usd']:,.0f}</h1>
-            <p style="color:#4A5568;font-size:14px;line-height:22px;margin:0 0 24px;">
-              Based on your inputs, we estimate {result['waste_pct']}% of your annual SaaS budget is recoverable.
-              Realistic year-one capture: <b>${result['headline_savings_year']:,.0f}</b>.
+            <h1 style="color:#0A1128;font-size:26px;margin:0 0 8px;">{sub['company_name']}</h1>
+            <p style="color:#4A5568;font-size:14px;margin:0 0 24px;">
+              Based on your inputs, here's your instant audit snapshot.
             </p>
-            <table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #E2E8F0;border-bottom:1px solid #E2E8F0;margin:16px 0;">
-              {rows}
+
+            <table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #E2E8F0;margin:0 0 16px;">
+              <tr><td style="padding:14px 0;color:#4A5568;">Total estimated waste</td>
+                  <td style="padding:14px 0;text-align:right;color:#0A1128;font-weight:700;">{_fmt_money(sub['total_estimated_waste'])}</td></tr>
+              <tr><td style="padding:14px 0;color:#4A5568;border-top:1px solid #E2E8F0;">% of budget wasted</td>
+                  <td style="padding:14px 0;text-align:right;color:#0A1128;font-weight:700;border-top:1px solid #E2E8F0;">{sub['pct_budget_wasted']:.1f}%</td></tr>
+              <tr><td style="padding:14px 0;color:#4A5568;border-top:1px solid #E2E8F0;">Estimated annual savings</td>
+                  <td style="padding:14px 0;text-align:right;color:#0A7A2B;font-weight:700;border-top:1px solid #E2E8F0;">{_fmt_money(sub['estimated_annual_savings'])}</td></tr>
+              <tr><td style="padding:14px 0;color:#4A5568;border-top:1px solid #E2E8F0;">Recommended spend</td>
+                  <td style="padding:14px 0;text-align:right;color:#0A1128;font-weight:700;border-top:1px solid #E2E8F0;">{_fmt_money(sub['recommended_spend'])}</td></tr>
+              <tr><td style="padding:14px 0;color:#4A5568;border-top:1px solid #E2E8F0;">Your cost per employee</td>
+                  <td style="padding:14px 0;text-align:right;color:#0A1128;font-weight:700;border-top:1px solid #E2E8F0;">{_fmt_money(sub['their_cost_per_employee'])}</td></tr>
+              <tr><td style="padding:14px 0;color:#4A5568;border-top:1px solid #E2E8F0;">Industry benchmark (your size)</td>
+                  <td style="padding:14px 0;text-align:right;color:#0A1128;font-weight:700;border-top:1px solid #E2E8F0;">{_fmt_money(sub['industry_benchmark_per_employee'])}</td></tr>
             </table>
-            <h3 style="color:#0A1128;font-size:16px;margin:24px 0 8px;">Quick wins this week</h3>
+
+            <p style="color:#4A5568;font-size:14px;line-height:22px;margin:16px 0 0;">{vs_line}</p>
+
+            <h3 style="color:#0A1128;font-size:16px;margin:28px 0 8px;">Waste breakdown</h3>
             <ul style="color:#4A5568;font-size:14px;line-height:22px;padding-left:20px;margin:0;">
-              {''.join(f'<li>{w}</li>' for w in result['quick_wins'])}
+              <li>Unused seats: {_fmt_money(sub['estimated_seat_waste'])}</li>
+              <li>Integrations &amp; lock-in: {_fmt_money(sub['estimated_integration_waste'])}</li>
+              <li>Overage &amp; hidden fees: {_fmt_money(sub['estimated_overage_and_hidden_fees'])}</li>
+              <li>Unused features: {_fmt_money(sub['feature_waste'])}</li>
             </ul>
-            <p style="color:#718096;font-size:12px;margin-top:32px;">Consolidation targets identified: {result['consolidation_targets']} tools.</p>
+
+            <p style="color:#718096;font-size:11px;margin-top:32px;">
+              Sent by Anutech Labs. Reply to this email if you'd like a 20-min strategy review.
+            </p>
           </td></tr>
         </table>
       </td></tr>
@@ -209,20 +233,27 @@ def _build_audit_email_html(result: Dict[str, Any], company: Optional[str]) -> s
     """
 
 
-async def send_audit_email(to_email: str, result: Dict[str, Any], company: Optional[str]) -> Dict[str, Any]:
+async def send_submission_email(to_email: str, sub: Dict[str, Any]) -> Dict[str, Any]:
     if not RESEND_API_KEY:
         return {"sent": False, "reason": "RESEND_API_KEY not configured"}
-    params = {
-        "from": SENDER_EMAIL,
+
+    from_field = (
+        f"{RESEND_FROM_NAME} <{RESEND_FROM_EMAIL}>"
+        if RESEND_FROM_NAME else RESEND_FROM_EMAIL
+    )
+    params: Dict[str, Any] = {
+        "from": from_field,
         "to": [to_email],
-        "subject": f"Your SaaS Cost Audit — ${result['wasted_spend_usd']:,.0f} in recoverable spend",
-        "html": _build_audit_email_html(result, company),
+        "subject": f"Your SaaS Cost Audit — {_fmt_money(sub['total_estimated_waste'])} in recoverable spend",
+        "html": _build_email_html(sub),
     }
+    if RESEND_REPLY_TO:
+        params["reply_to"] = RESEND_REPLY_TO
     try:
         email = await asyncio.to_thread(resend.Emails.send, params)
         return {"sent": True, "email_id": email.get("id")}
     except Exception as e:
-        logger.error(f"Resend send failed: {e}")
+        logger.error("Resend send failed: %s", e)
         return {"sent": False, "reason": str(e)}
 
 
@@ -231,90 +262,52 @@ async def send_audit_email(to_email: str, result: Dict[str, Any], company: Optio
 # =========================
 @api_router.get("/")
 async def root():
-    return {"message": "SaaS Cost Audit API", "version": "1.0"}
+    return {"message": "SaaS Cost Audit API", "version": "2.0"}
 
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_obj = StatusCheck(client_name=input.client_name)
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    await db.status_checks.insert_one(doc)
-    return status_obj
-
-
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    rows = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    for r in rows:
-        if isinstance(r.get('timestamp'), str):
-            r['timestamp'] = datetime.fromisoformat(r['timestamp'])
+@api_router.get("/benchmarks", response_model=List[Benchmark])
+async def list_benchmarks():
+    rows = await db.benchmarks.find({}, {"_id": 0}).to_list(100)
+    rows.sort(key=lambda r: COMPANY_SIZES.index(r["company_size"]) if r.get("company_size") in COMPANY_SIZES else 99)
     return rows
 
 
-@api_router.post("/audit/calculate", response_model=AuditResult)
-async def calculate_audit_endpoint(payload: AuditInput):
-    result = calculate_audit(payload)
-    audit_id = str(uuid.uuid4())
-    doc = {
-        "id": audit_id,
-        "inputs": payload.model_dump(),
-        **result,
-        "created_at": datetime.now(timezone.utc).isoformat(),
+@api_router.post("/submissions", response_model=SubmissionResult)
+async def create_submission(payload: SubmissionInput):
+    computed = await compute_submission(payload)
+    sub_id = str(uuid.uuid4())
+    created_at = datetime.now(timezone.utc).isoformat()
+
+    doc: Dict[str, Any] = {
+        "id": sub_id,
+        **payload.model_dump(),
+        **computed,
+        "email_status": {},
+        "created_at": created_at,
     }
-    await db.audits.insert_one(doc.copy())
-    return AuditResult(**{
-        "id": audit_id,
-        "inputs": payload,
-        **result,
-        "created_at": doc["created_at"],
-    })
+
+    # Send email (best-effort, don't fail the request if Resend errors)
+    email_status = await send_submission_email(payload.email, doc)
+    doc["email_status"] = email_status
+
+    await db.submissions.insert_one(doc.copy())
+    return SubmissionResult(**doc)
 
 
-@api_router.get("/audit/{audit_id}", response_model=AuditResult)
-async def get_audit(audit_id: str):
-    doc = await db.audits.find_one({"id": audit_id}, {"_id": 0})
+@api_router.get("/submissions/{submission_id}", response_model=SubmissionResult)
+async def get_submission(submission_id: str):
+    doc = await db.submissions.find_one({"id": submission_id}, {"_id": 0})
     if not doc:
-        raise HTTPException(status_code=404, detail="Audit not found")
-    return AuditResult(**doc)
+        raise HTTPException(status_code=404, detail="Submission not found")
+    return SubmissionResult(**doc)
 
 
-@api_router.post("/audit/lead")
-async def capture_lead(payload: LeadCapture):
-    audit = await db.audits.find_one({"id": payload.audit_id}, {"_id": 0})
-    if not audit:
-        raise HTTPException(status_code=404, detail="Audit not found. Calculate first.")
-
-    lead_doc = {
-        "id": str(uuid.uuid4()),
-        "audit_id": payload.audit_id,
-        "email": payload.email,
-        "company": payload.company,
-        "role": payload.role,
-        "created_at": datetime.now(timezone.utc).isoformat(),
-    }
-    await db.leads.insert_one(lead_doc.copy())
-
-    email_status = await send_audit_email(payload.email, audit, payload.company)
-
-    return {
-        "ok": True,
-        "lead_id": lead_doc["id"],
-        "email_status": email_status,
-        "preview_summary": {
-            "wasted_spend_usd": audit["wasted_spend_usd"],
-            "headline_savings_year": audit["headline_savings_year"],
-        },
-    }
+@api_router.get("/admin/submissions")
+async def list_submissions():
+    rows = await db.submissions.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    return {"count": len(rows), "submissions": rows}
 
 
-@api_router.get("/admin/leads")
-async def list_leads():
-    rows = await db.leads.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
-    return {"count": len(rows), "leads": rows}
-
-
-# Include router
 app.include_router(api_router)
 
 app.add_middleware(

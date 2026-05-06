@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowRight, ShieldCheck, Calendar } from "lucide-react";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 
 export default function FinalCTA({ onCtaClick }) {
   return (
@@ -39,14 +39,6 @@ export default function FinalCTA({ onCtaClick }) {
             Get my SaaS cost audit
             <ArrowRight className="w-4 h-4" />
           </button>
-          <a
-            data-testid="final-cta-secondary"
-            href="mailto:hello@costaudit.example?subject=20-min%20strategy%20call"
-            className="inline-flex items-center gap-2 bg-transparent border border-white/20 text-white rounded-lg px-8 py-4 hover:border-white/40 hover:bg-white/5 transition-all"
-          >
-            <Calendar className="w-4 h-4" />
-            Book a 20-min call
-          </a>
         </div>
 
         <p className="mt-6 text-xs text-white/40">

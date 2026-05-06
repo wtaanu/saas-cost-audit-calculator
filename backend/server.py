@@ -180,52 +180,50 @@ def _fmt_money(n: float) -> str:
     return f"${n:,.0f}"
 
 
+CALENDLY_URL = "https://calendly.com/anutechlabs-anulogic/ai-automation-discussion"
+
+
 def _build_email_html(sub: Dict[str, Any]) -> str:
-    vs = sub["vs_benchmark"]
-    vs_line = (
-        f"You spend <b>{_fmt_money(abs(vs))}</b> <b>more</b> per employee than similar companies."
-        if vs > 0 else
-        f"You spend <b>{_fmt_money(abs(vs))}</b> <b>less</b> per employee than similar companies."
-    )
     return f"""
-    <table width="100%" cellpadding="0" cellspacing="0" style="background:#0A1128;padding:32px;font-family:Arial,sans-serif;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="background:#F4F6FA;padding:32px;font-family:Arial,Helvetica,sans-serif;">
       <tr><td>
-        <table width="600" align="center" cellpadding="0" cellspacing="0" style="background:#FFFFFF;border-radius:16px;padding:32px;">
-          <tr><td>
-            <p style="color:#00A0B2;font-size:12px;letter-spacing:2px;margin:0 0 8px;">YOUR SAAS COST AUDIT</p>
-            <h1 style="color:#0A1128;font-size:26px;margin:0 0 8px;">{sub['company_name']}</h1>
-            <p style="color:#4A5568;font-size:14px;margin:0 0 24px;">
-              Based on your inputs, here's your instant audit snapshot.
-            </p>
+        <table width="620" align="center" cellpadding="0" cellspacing="0" style="background:#FFFFFF;border-radius:12px;padding:36px;border:1px solid #E2E8F0;">
+          <tr><td style="color:#0A1128;font-size:15px;line-height:24px;">
+            <p style="margin:0 0 16px;">Hi {sub['company_name']},</p>
 
-            <table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #E2E8F0;margin:0 0 16px;">
-              <tr><td style="padding:14px 0;color:#4A5568;">Total estimated waste</td>
-                  <td style="padding:14px 0;text-align:right;color:#0A1128;font-weight:700;">{_fmt_money(sub['total_estimated_waste'])}</td></tr>
-              <tr><td style="padding:14px 0;color:#4A5568;border-top:1px solid #E2E8F0;">% of budget wasted</td>
-                  <td style="padding:14px 0;text-align:right;color:#0A1128;font-weight:700;border-top:1px solid #E2E8F0;">{sub['pct_budget_wasted']:.1f}%</td></tr>
-              <tr><td style="padding:14px 0;color:#4A5568;border-top:1px solid #E2E8F0;">Estimated annual savings</td>
-                  <td style="padding:14px 0;text-align:right;color:#0A7A2B;font-weight:700;border-top:1px solid #E2E8F0;">{_fmt_money(sub['estimated_annual_savings'])}</td></tr>
-              <tr><td style="padding:14px 0;color:#4A5568;border-top:1px solid #E2E8F0;">Recommended spend</td>
-                  <td style="padding:14px 0;text-align:right;color:#0A1128;font-weight:700;border-top:1px solid #E2E8F0;">{_fmt_money(sub['recommended_spend'])}</td></tr>
-              <tr><td style="padding:14px 0;color:#4A5568;border-top:1px solid #E2E8F0;">Your cost per employee</td>
-                  <td style="padding:14px 0;text-align:right;color:#0A1128;font-weight:700;border-top:1px solid #E2E8F0;">{_fmt_money(sub['their_cost_per_employee'])}</td></tr>
-              <tr><td style="padding:14px 0;color:#4A5568;border-top:1px solid #E2E8F0;">Industry benchmark (your size)</td>
-                  <td style="padding:14px 0;text-align:right;color:#0A1128;font-weight:700;border-top:1px solid #E2E8F0;">{_fmt_money(sub['industry_benchmark_per_employee'])}</td></tr>
-            </table>
+            <p style="margin:0 0 20px;">Your cost audit is complete! Here's what we found:</p>
 
-            <p style="color:#4A5568;font-size:14px;line-height:22px;margin:16px 0 0;">{vs_line}</p>
+            <p style="margin:0 0 8px;">💰 <b>Your current annual SaaS spend:</b> {_fmt_money(sub['annual_saas_spend'])}</p>
+            <p style="margin:0 0 4px;">🚨 <b>Estimated waste:</b> {_fmt_money(sub['total_estimated_waste'])}</p>
+            <p style="margin:0 0 20px;color:#4A5568;">&nbsp;&nbsp;&nbsp;(That's {sub['pct_budget_wasted']:.1f}% of your budget!)</p>
 
-            <h3 style="color:#0A1128;font-size:16px;margin:28px 0 8px;">Waste breakdown</h3>
-            <ul style="color:#4A5568;font-size:14px;line-height:22px;padding-left:20px;margin:0;">
-              <li>Unused seats: {_fmt_money(sub['estimated_seat_waste'])}</li>
-              <li>Integrations &amp; lock-in: {_fmt_money(sub['estimated_integration_waste'])}</li>
-              <li>Overage &amp; hidden fees: {_fmt_money(sub['estimated_overage_and_hidden_fees'])}</li>
-              <li>Unused features: {_fmt_money(sub['feature_waste'])}</li>
+            <p style="margin:0 0 8px;"><b>📊 BREAKDOWN:</b></p>
+            <ul style="margin:0 0 20px;padding-left:20px;color:#0A1128;">
+              <li style="margin-bottom:4px;">Unused seat licenses: {_fmt_money(sub['estimated_seat_waste'])}</li>
+              <li style="margin-bottom:4px;">Enterprise integration locks: {_fmt_money(sub['estimated_integration_waste'])}</li>
+              <li style="margin-bottom:4px;">Overage &amp; hidden fees: {_fmt_money(sub['estimated_overage_and_hidden_fees'])}</li>
+              <li style="margin-bottom:4px;">Feature waste: {_fmt_money(sub['feature_waste'])}</li>
             </ul>
 
-            <p style="color:#718096;font-size:11px;margin-top:32px;">
-              Sent by Anutech Labs. Reply to this email if you'd like a 20-min strategy review.
+            <p style="margin:0 0 8px;"><b>📈 OPPORTUNITY:</b></p>
+            <p style="margin:0 0 6px;">By consolidating your tools, you could save:</p>
+            <p style="margin:0 0 8px;color:#0A7A2B;font-weight:700;font-size:18px;">{_fmt_money(sub['estimated_annual_savings'])} per year</p>
+            <p style="margin:0 0 24px;color:#4A5568;">That's equivalent to hiring a full-time engineer!</p>
+
+            <p style="margin:0 0 8px;"><b>🎯 NEXT STEP:</b></p>
+            <p style="margin:0 0 12px;">Want to map a 90-day consolidation plan?</p>
+            <p style="margin:0 0 28px;">
+              <a href="{CALENDLY_URL}"
+                 style="display:inline-block;background:#0A1128;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px;">
+                Book a 15-min strategy call
+              </a>
             </p>
+            <p style="margin:0 0 28px;font-size:13px;color:#4A5568;word-break:break-all;">
+              Or open this link: <a href="{CALENDLY_URL}" style="color:#0A1128;">{CALENDLY_URL}</a>
+            </p>
+
+            <p style="margin:0 0 8px;color:#4A5568;">Questions? Reply to this email.</p>
+            <p style="margin:0;color:#0A1128;">Thanks &amp; Regards<br/><b>Anutechlabs</b></p>
           </td></tr>
         </table>
       </td></tr>
@@ -244,7 +242,7 @@ async def send_submission_email(to_email: str, sub: Dict[str, Any]) -> Dict[str,
     params: Dict[str, Any] = {
         "from": from_field,
         "to": [to_email],
-        "subject": f"Your SaaS Cost Audit — {_fmt_money(sub['total_estimated_waste'])} in recoverable spend",
+        "subject": f"Your SaaS Cost Audit is Ready — You're Likely Overpaying {_fmt_money(sub['total_estimated_waste'])}/Year",
         "html": _build_email_html(sub),
     }
     if RESEND_REPLY_TO:

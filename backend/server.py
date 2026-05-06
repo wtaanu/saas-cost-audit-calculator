@@ -221,10 +221,7 @@ def _build_email_html(sub: Dict[str, Any]) -> str:
               For {sub['company_name']}, that works out to about {_fmt_money(sub['estimated_annual_savings'])} a year.
             </p>
 
-            <p style="margin:0 0 8px;color:#111827;">If you'd like a 15-minute walkthrough of a 90-day consolidation plan, you can pick a time here:</p>
-            <p style="margin:0 0 24px;">
-              <a href="{CALENDLY_URL}" style="color:#0A1128;">{CALENDLY_URL}</a>
-            </p>
+            <p style="margin:0 0 8px;color:#111827;">If you'd like a 15-minute walkthrough of a 90-day consolidation plan for {sub['company_name']}, just reply to this email and we'll set up a time that works for you.</p>
 
             <p style="margin:0 0 6px;color:#374151;">Happy to answer any questions &mdash; just reply to this email.</p>
             <p style="margin:0;color:#111827;">Best,<br/>Anutech Labs</p>
@@ -257,8 +254,8 @@ def _build_email_text(sub: Dict[str, Any]) -> str:
         f"- Features paid for but rarely used: {_fmt_money(sub['feature_waste'])}\n\n"
         f"By consolidating your stack, most teams recover roughly 70% of this waste within 90 days. "
         f"For {sub['company_name']}, that works out to about {_fmt_money(sub['estimated_annual_savings'])} a year.\n\n"
-        f"If you'd like a 15-minute walkthrough of a 90-day consolidation plan, pick a time here:\n"
-        f"{CALENDLY_URL}\n\n"
+        f"If you'd like a 15-minute walkthrough of a 90-day consolidation plan for {sub['company_name']}, "
+        f"just reply to this email and we'll set up a time that works for you.\n\n"
         f"Happy to answer any questions -- just reply to this email.\n\n"
         f"Best,\nAnutech Labs\n\n"
         f"---\n"

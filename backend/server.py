@@ -185,50 +185,86 @@ CALENDLY_URL = "https://calendly.com/anutechlabs-anulogic/ai-automation-discussi
 
 def _build_email_html(sub: Dict[str, Any]) -> str:
     return f"""
-    <table width="100%" cellpadding="0" cellspacing="0" style="background:#F4F6FA;padding:32px;font-family:Arial,Helvetica,sans-serif;">
-      <tr><td>
-        <table width="620" align="center" cellpadding="0" cellspacing="0" style="background:#FFFFFF;border-radius:12px;padding:36px;border:1px solid #E2E8F0;">
-          <tr><td style="color:#0A1128;font-size:15px;line-height:24px;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="background:#F7F8FA;padding:24px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;">
+      <tr><td align="center">
+        <table width="560" cellpadding="0" cellspacing="0" style="background:#FFFFFF;border:1px solid #E5E7EB;border-radius:8px;">
+          <tr><td style="padding:32px 36px;color:#111827;font-size:15px;line-height:24px;">
             <p style="margin:0 0 16px;">Hi {sub['company_name']},</p>
 
-            <p style="margin:0 0 20px;">Your cost audit is complete! Here's what we found:</p>
+            <p style="margin:0 0 20px;">Thanks for running your SaaS cost audit. Here's a quick summary of what we found based on the inputs you shared.</p>
 
-            <p style="margin:0 0 8px;">💰 <b>Your current annual SaaS spend:</b> {_fmt_money(sub['annual_saas_spend'])}</p>
-            <p style="margin:0 0 4px;">🚨 <b>Estimated waste:</b> {_fmt_money(sub['total_estimated_waste'])}</p>
-            <p style="margin:0 0 20px;color:#4A5568;">&nbsp;&nbsp;&nbsp;(That's {sub['pct_budget_wasted']:.1f}% of your budget!)</p>
+            <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 24px;">
+              <tr>
+                <td style="padding:10px 0;color:#6B7280;">Annual SaaS spend</td>
+                <td style="padding:10px 0;text-align:right;color:#111827;">{_fmt_money(sub['annual_saas_spend'])}</td>
+              </tr>
+              <tr>
+                <td style="padding:10px 0;color:#6B7280;border-top:1px solid #E5E7EB;">Estimated waste</td>
+                <td style="padding:10px 0;text-align:right;color:#111827;border-top:1px solid #E5E7EB;">{_fmt_money(sub['total_estimated_waste'])} ({sub['pct_budget_wasted']:.1f}% of budget)</td>
+              </tr>
+              <tr>
+                <td style="padding:10px 0;color:#6B7280;border-top:1px solid #E5E7EB;">Potential annual savings</td>
+                <td style="padding:10px 0;text-align:right;color:#111827;border-top:1px solid #E5E7EB;">{_fmt_money(sub['estimated_annual_savings'])}</td>
+              </tr>
+            </table>
 
-            <p style="margin:0 0 8px;"><b>📊 BREAKDOWN:</b></p>
-            <ul style="margin:0 0 20px;padding-left:20px;color:#0A1128;">
-              <li style="margin-bottom:4px;">Unused seat licenses: {_fmt_money(sub['estimated_seat_waste'])}</li>
-              <li style="margin-bottom:4px;">Enterprise integration locks: {_fmt_money(sub['estimated_integration_waste'])}</li>
-              <li style="margin-bottom:4px;">Overage &amp; hidden fees: {_fmt_money(sub['estimated_overage_and_hidden_fees'])}</li>
-              <li style="margin-bottom:4px;">Feature waste: {_fmt_money(sub['feature_waste'])}</li>
+            <p style="margin:0 0 10px;color:#111827;">Where the waste is coming from:</p>
+            <ul style="margin:0 0 24px;padding-left:20px;color:#374151;">
+              <li style="margin-bottom:6px;">Unused seat licenses &mdash; {_fmt_money(sub['estimated_seat_waste'])}</li>
+              <li style="margin-bottom:6px;">Enterprise integration and lock-in fees &mdash; {_fmt_money(sub['estimated_integration_waste'])}</li>
+              <li style="margin-bottom:6px;">Overage and hidden fees &mdash; {_fmt_money(sub['estimated_overage_and_hidden_fees'])}</li>
+              <li style="margin-bottom:6px;">Features paid for but rarely used &mdash; {_fmt_money(sub['feature_waste'])}</li>
             </ul>
 
-            <p style="margin:0 0 8px;"><b>📈 OPPORTUNITY:</b></p>
-            <p style="margin:0 0 6px;">By consolidating your tools, you could save:</p>
-            <p style="margin:0 0 8px;color:#0A7A2B;font-weight:700;font-size:18px;">{_fmt_money(sub['estimated_annual_savings'])} per year</p>
-            <p style="margin:0 0 24px;color:#4A5568;">That's equivalent to hiring a full-time engineer!</p>
-
-            <p style="margin:0 0 8px;"><b>🎯 NEXT STEP:</b></p>
-            <p style="margin:0 0 12px;">Want to map a 90-day consolidation plan?</p>
-            <p style="margin:0 0 28px;">
-              <a href="{CALENDLY_URL}"
-                 style="display:inline-block;background:#0A1128;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:8px;">
-                Book a 15-min strategy call
-              </a>
-            </p>
-            <p style="margin:0 0 28px;font-size:13px;color:#4A5568;word-break:break-all;">
-              Or open this link: <a href="{CALENDLY_URL}" style="color:#0A1128;">{CALENDLY_URL}</a>
+            <p style="margin:0 0 20px;color:#374151;">
+              By consolidating your stack, most teams recover roughly 70% of this waste within 90 days.
+              For {sub['company_name']}, that works out to about {_fmt_money(sub['estimated_annual_savings'])} a year.
             </p>
 
-            <p style="margin:0 0 8px;color:#4A5568;">Questions? Reply to this email.</p>
-            <p style="margin:0;color:#0A1128;">Thanks &amp; Regards<br/><b>Anutechlabs</b></p>
+            <p style="margin:0 0 8px;color:#111827;">If you'd like a 15-minute walkthrough of a 90-day consolidation plan, you can pick a time here:</p>
+            <p style="margin:0 0 24px;">
+              <a href="{CALENDLY_URL}" style="color:#0A1128;">{CALENDLY_URL}</a>
+            </p>
+
+            <p style="margin:0 0 6px;color:#374151;">Happy to answer any questions &mdash; just reply to this email.</p>
+            <p style="margin:0;color:#111827;">Best,<br/>Anutech Labs</p>
           </td></tr>
         </table>
+
+        <table width="560" cellpadding="0" cellspacing="0" style="margin-top:12px;">
+          <tr><td style="padding:12px 4px;color:#9CA3AF;font-size:12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;">
+            You received this email because you requested a SaaS cost audit at Anutech Labs.
+            Reply to this message if you'd prefer not to receive any follow-ups.
+          </td></tr>
+        </table>
+
       </td></tr>
     </table>
     """
+
+
+def _build_email_text(sub: Dict[str, Any]) -> str:
+    return (
+        f"Hi {sub['company_name']},\n\n"
+        f"Thanks for running your SaaS cost audit. Here's a quick summary based on the inputs you shared.\n\n"
+        f"Annual SaaS spend: {_fmt_money(sub['annual_saas_spend'])}\n"
+        f"Estimated waste: {_fmt_money(sub['total_estimated_waste'])} ({sub['pct_budget_wasted']:.1f}% of budget)\n"
+        f"Potential annual savings: {_fmt_money(sub['estimated_annual_savings'])}\n\n"
+        f"Where the waste is coming from:\n"
+        f"- Unused seat licenses: {_fmt_money(sub['estimated_seat_waste'])}\n"
+        f"- Enterprise integration and lock-in fees: {_fmt_money(sub['estimated_integration_waste'])}\n"
+        f"- Overage and hidden fees: {_fmt_money(sub['estimated_overage_and_hidden_fees'])}\n"
+        f"- Features paid for but rarely used: {_fmt_money(sub['feature_waste'])}\n\n"
+        f"By consolidating your stack, most teams recover roughly 70% of this waste within 90 days. "
+        f"For {sub['company_name']}, that works out to about {_fmt_money(sub['estimated_annual_savings'])} a year.\n\n"
+        f"If you'd like a 15-minute walkthrough of a 90-day consolidation plan, pick a time here:\n"
+        f"{CALENDLY_URL}\n\n"
+        f"Happy to answer any questions -- just reply to this email.\n\n"
+        f"Best,\nAnutech Labs\n\n"
+        f"---\n"
+        f"You received this email because you requested a SaaS cost audit at Anutech Labs. "
+        f"Reply to this message if you'd prefer not to receive any follow-ups.\n"
+    )
 
 
 async def send_submission_email(to_email: str, sub: Dict[str, Any]) -> Dict[str, Any]:
@@ -242,8 +278,9 @@ async def send_submission_email(to_email: str, sub: Dict[str, Any]) -> Dict[str,
     params: Dict[str, Any] = {
         "from": from_field,
         "to": [to_email],
-        "subject": f"Your SaaS Cost Audit is Ready — You're Likely Overpaying {_fmt_money(sub['total_estimated_waste'])}/Year",
+        "subject": f"Your SaaS cost audit for {sub['company_name']}",
         "html": _build_email_html(sub),
+        "text": _build_email_text(sub),
     }
     if RESEND_REPLY_TO:
         params["reply_to"] = RESEND_REPLY_TO

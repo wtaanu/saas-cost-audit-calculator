@@ -1,0 +1,150 @@
+{
+  "theme": "dark",
+  "archetype": "Performance Pro / Tech Driven",
+  "colors": {
+    "background": {
+      "main": "#0A1128",
+      "card": "#121A38",
+      "elevated": "#1A2548"
+    },
+    "text": {
+      "primary": "#FFFFFF",
+      "secondary": "#A0ABC0",
+      "muted": "#718096"
+    },
+    "brand": {
+      "primary": "#00E5FF", 
+      "secondary": "#0A1128",
+      "accent": "#CCFF00" 
+    },
+    "feedback": {
+      "success": "#CCFF00",
+      "warning": "#FFB800",
+      "error": "#FF3B30",
+      "info": "#00E5FF"
+    }
+  },
+  "typography": {
+    "headings": {
+      "fontFamily": "Manrope, sans-serif",
+      "weights": ["600", "800"],
+      "tracking": "tracking-tight"
+    },
+    "body": {
+      "fontFamily": "Work Sans, sans-serif",
+      "weights": ["400", "500"]
+    },
+    "mono": {
+      "fontFamily": "JetBrains Mono, monospace",
+      "weights": ["400"]
+    }
+  },
+  "spacing": {
+    "section": "py-24 md:py-32",
+    "container": "px-6 md:px-12 max-w-7xl mx-auto",
+    "card": "p-8 md:p-10",
+    "gap": {
+      "sm": "gap-4",
+      "md": "gap-8",
+      "lg": "gap-12"
+    }
+  },
+  "surfaces": {
+    "cards": {
+      "background": "bg-[#121A38]",
+      "border": "border border-white/10",
+      "radius": "rounded-2xl",
+      "shadow": "shadow-xl shadow-black/40",
+      "hover": "hover:border-[#00E5FF]/40 hover:-translate-y-1 transition-all duration-300"
+    },
+    "glass": {
+      "background": "bg-[#0A1128]/70",
+      "blur": "backdrop-blur-xl",
+      "border": "border-b border-white/10"
+    }
+  },
+  "components": {
+    "button": {
+      "primary": "bg-[#00E5FF] text-[#0A1128] font-bold rounded-lg px-8 py-4 hover:bg-white hover:shadow-[0_0_20px_rgba(0,229,255,0.4)] transition-all",
+      "secondary": "bg-transparent border border-white/20 text-white rounded-lg px-8 py-4 hover:border-white/40 hover:bg-white/5 transition-all"
+    },
+    "inputs": {
+      "style": "bg-[#1A2548] border border-white/10 text-white rounded-lg px-4 py-3 focus:border-[#00E5FF] focus:ring-1 focus:ring-[#00E5FF] transition-all"
+    }
+  },
+  "icons_and_assets": {
+    "library": "lucide-react, react-icons/si (for company logos)",
+    "images": {
+      "hero_background": "https://images.unsplash.com/photo-1771011726574-60ab6028724a?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzh8MHwxfHNlYXJjaHwxfHxhYnN0cmFjdCUyMGRhcmslMjBibHVlJTIwdGVjaG5vbG9neXxlbnwwfHx8fDE3NzgwNTIwOTF8MA&ixlib=rb-4.1.0&q=85",
+      "testimonial_author": "https://images.unsplash.com/photo-1581065178047-8ee15951ede6?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzl8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjBhc2lhbiUyMGJ1c2luZXNzJTIwd29tYW4lMjBwb3J0cmFpdHxlbnwwfHx8fDE3NzgwNTIwOTF8MA&ixlib=rb-4.1.0&q=85",
+      "results_chart": "https://images.unsplash.com/photo-1761850167081-473019536383?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzOTB8MHwxfHNlYXJjaHwxfHxmaW5hbmNpYWwlMjBkYXRhJTIwY2hhcnQlMjBkYXNoYm9hcmR8ZW58MHx8fHwxNzc4MDUyMDkxfDA&ixlib=rb-4.1.0&q=85"
+    }
+  },
+  "layout_structure": [
+    {
+      "section": "Header",
+      "components": ["Logo (text: CostAudit)", "NavLinks", "CTA Button"],
+      "style": "fixed top-0 w-full z-50 glass"
+    },
+    {
+      "section": "Hero",
+      "content": "Headline: Find Hidden SaaS Costs in 5 Minutes. Subhead: Discover overpaying on your SaaS stack. Used by 2000+ finance teams.",
+      "layout": "grid-cols-1 lg:grid-cols-2",
+      "features": ["Left: Copy + Social Proof text", "Right: Interactive Cost Calculator Card (SaaS Tools, Spend, Employees, Usage Slider) -> 'Get My Audit' CTA"],
+      "background": "dark navy with subtle hero_background image overlay opacity-20"
+    },
+    {
+      "section": "Results Panel (Conditional/Overlay or Scroll to)",
+      "content": "Appears after Calculator submit. Wasted Spend $$ figure, Category breakdown, Email Capture form.",
+      "style": "bg-[#0A1128] border-t border-white/10 py-16"
+    },
+    {
+      "section": "Pain Agitation",
+      "content": "The Real Cost of Your SaaS Stack. Stats: 55% raised rates, 106+ apps.",
+      "layout": "text-center mb-16, followed by 3 stat cards",
+      "style": "bg-[#0A1128]"
+    },
+    {
+      "section": "Value Prop Cards",
+      "layout": "Bento Grid (md:grid-cols-3)",
+      "content": ["Real Spend Breakdown", "Benchmarking", "Consolidation Roadmap", "Savings Estimate", "Action Plan"]
+    },
+    {
+      "section": "Social Proof",
+      "content": "Trusted by Figma | Notion | Stripe | Loom | HubSpot | Intercom | Typeform. Testimonial Card from Sarah Chen.",
+      "layout": "Logo marquee, then centered large testimonial card"
+    },
+    {
+      "section": "How It Works",
+      "content": "3-Step Process: Input Stack -> Get Audit -> Download Roadmap",
+      "layout": "flex col or grid-cols-3, using icons and connecting lines"
+    },
+    {
+      "section": "FAQ",
+      "content": "Accordion: Is this real? Who sees data? Accuracy? Will you sell me something?",
+      "layout": "max-w-3xl mx-auto"
+    },
+    {
+      "section": "Final CTA",
+      "content": "Ready to stop bleeding cash? CTA: Start Free Audit",
+      "style": "py-32 bg-[#121A38] text-center"
+    },
+    {
+      "section": "Footer",
+      "content": "Links, copyright, legal.",
+      "style": "py-12 border-t border-white/10"
+    }
+  ],
+  "instructions_to_main_agent": [
+    "Use standard React functional components. Use Tailwind classes for all styling.",
+    "For the Cost Calculator, implement actual state logic using React.useState. Make the results panel show up realistically after clicking 'Get My Audit'.",
+    "Use Manrope for headings and Work Sans for body. Add them via Google Fonts in index.html.",
+    "Do NOT use placeholder images. Use the image URLs provided in the assets section.",
+    "For logos (Figma, Notion, Stripe, Loom, HubSpot, Intercom, Typeform), use the react-icons/si library (e.g., SiFigma, SiNotion, etc.)",
+    "Use lucide-react for all general UI icons.",
+    "Apply `data-testid` to all interactive elements.",
+    "Build Shadcn-like components (Button, Input, Slider, Select, Accordion, Card) directly in the app using standard Tailwind if actual Shadcn UI setup is not fully possible.",
+    "For Recharts/Charts, use 'recharts' library to build the breakdown chart in the Results Panel.",
+    "Ensure dark mode is forced, as this is a dark theme design."
+  ]
+}

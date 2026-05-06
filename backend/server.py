@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, Request
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -9,8 +9,10 @@ from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict, EmailStr
 from typing import List, Optional, Dict, Any, Literal
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
+import bcrypt
+import jwt
 import resend
 
 
@@ -38,6 +40,54 @@ logging.basicConfig(
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger(__name__)
+
+
+# =========================
+# Auth (JWT)
+# =========================
+ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "").strip().lower()
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
+JWT_SECRET = os.environ.get("JWT_SECRET", "")
+JWT_ALGORITHM = "HS256"
+ACCESS_TOKEN_HOURS = 12
+
+
+def _hash_password(pw: str) -> str:
+    return bcrypt.hashpw(pw.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+
+def _verify_password(pw: str, hashed: str) -> bool:
+    try:
+        return bcrypt.checkpw(pw.encode("utf-8"), hashed.encode("utf-8"))
+    except Exception:
+        return False
+
+
+def _create_access_token(email: str) -> str:
+    payload = {
+        "sub": email,
+        "role": "admin",
+        "exp": datetime.now(timezone.utc) + timedelta(hours=ACCESS_TOKEN_HOURS),
+        "iat": datetime.now(timezone.utc),
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+async def get_current_admin(request: Request) -> Dict[str, Any]:
+    auth_header = request.headers.get("Authorization", "")
+    if not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    token = auth_header[7:]
+    try:
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Session expired. Please log in again.")
+    except jwt.InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+    if payload.get("role") != "admin" or payload.get("sub") != ADMIN_EMAIL:
+        raise HTTPException(status_code=403, detail="Forbidden")
+    return {"email": payload["sub"], "role": "admin"}
 
 
 # =========================
@@ -118,6 +168,27 @@ async def seed_benchmarks():
     if existing == 0:
         await db.benchmarks.insert_many([b.copy() for b in BENCHMARK_SEED])
         logger.info("Seeded %d benchmark rows", len(BENCHMARK_SEED))
+
+
+@app.on_event("startup")
+async def seed_admin():
+    if not ADMIN_EMAIL or not ADMIN_PASSWORD or not JWT_SECRET:
+        logger.warning("Admin credentials not fully configured in .env; /api/auth/login will reject.")
+        return
+    existing = await db.admin_users.find_one({"email": ADMIN_EMAIL}, {"_id": 0})
+    if existing is None:
+        await db.admin_users.insert_one({
+            "email": ADMIN_EMAIL,
+            "password_hash": _hash_password(ADMIN_PASSWORD),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+        logger.info("Seeded admin user %s", ADMIN_EMAIL)
+    elif not _verify_password(ADMIN_PASSWORD, existing.get("password_hash", "")):
+        await db.admin_users.update_one(
+            {"email": ADMIN_EMAIL},
+            {"$set": {"password_hash": _hash_password(ADMIN_PASSWORD)}},
+        )
+        logger.info("Updated admin password hash for %s", ADMIN_EMAIL)
 
 
 # =========================
@@ -335,9 +406,41 @@ async def get_submission(submission_id: str):
 
 
 @api_router.get("/admin/submissions")
-async def list_submissions():
-    rows = await db.submissions.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+async def list_submissions(_admin: Dict[str, Any] = Depends(get_current_admin)):
+    rows = await db.submissions.find({}, {"_id": 0}).sort("created_at", -1).to_list(5000)
     return {"count": len(rows), "submissions": rows}
+
+
+# =========================
+# Auth routes
+# =========================
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class LoginResponse(BaseModel):
+    token: str
+    email: EmailStr
+    role: str
+    expires_in_hours: int
+
+
+@api_router.post("/auth/login", response_model=LoginResponse)
+async def admin_login(payload: LoginRequest):
+    if not ADMIN_EMAIL or not JWT_SECRET:
+        raise HTTPException(status_code=500, detail="Admin auth not configured")
+    email = payload.email.strip().lower()
+    user = await db.admin_users.find_one({"email": email}, {"_id": 0})
+    if not user or not _verify_password(payload.password, user.get("password_hash", "")):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    token = _create_access_token(email)
+    return LoginResponse(token=token, email=email, role="admin", expires_in_hours=ACCESS_TOKEN_HOURS)
+
+
+@api_router.get("/auth/me")
+async def auth_me(admin: Dict[str, Any] = Depends(get_current_admin)):
+    return admin
 
 
 app.include_router(api_router)
